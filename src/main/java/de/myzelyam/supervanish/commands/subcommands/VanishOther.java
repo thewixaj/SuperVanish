@@ -88,8 +88,8 @@ public class VanishOther extends SubCommand {
                     plugin.getVisibilityChanger().hidePlayer(target, sender.getName(), silent);
                     plugin.sendMessage(sender, "HideOtherMessage", sender, name);
                 } else {
-                    plugin.getVisibilityChanger().showPlayer(target, sender.getName());
-                    plugin.sendMessage(sender, "ShowOtherMessage", sender, name, silent);
+                    plugin.getVisibilityChanger().showPlayer(target, sender.getName(), silent);
+                    plugin.sendMessage(sender, "ShowOtherMessage", sender, name);
                 }
             } else {
                 if (hide) {

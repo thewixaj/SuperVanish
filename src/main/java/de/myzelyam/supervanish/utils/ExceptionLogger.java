@@ -34,7 +34,7 @@ public class ExceptionLogger {
                 plugins.append(pl.getName()).append(" v")
                         .append(pl.getDescription().getVersion()).append(", ");
             }
-            plugins = new StringBuilder(plugins.substring(0, plugins.length() - 1));
+            if (plugins.length() > 0) plugins.setLength(plugins.length() - 2);
             plugin.log(loggingLevel, "  ServerVersion: " + plugin.getServer().getVersion());
             plugin.log(loggingLevel, "  PluginVersion: "
                     + plugin.getDescription().getVersion());

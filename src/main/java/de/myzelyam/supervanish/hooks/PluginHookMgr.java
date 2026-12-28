@@ -12,6 +12,7 @@ import de.myzelyam.supervanish.SuperVanish;
 
 import org.bukkit.Bukkit;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.server.PluginDisableEvent;
 import org.bukkit.event.server.PluginEnableEvent;
@@ -104,6 +105,14 @@ public class PluginHookMgr implements Listener {
         }
         hook.setPlugin(null);
         activeHooks.remove(hook);
+    }
+
+    /**
+     * The hooks' listeners belong to the hooked plugins, so they would stay registered after a reload of SuperVanish
+     */
+    public void unregisterHooks() {
+        for (PluginHook hook : activeHooks) HandlerList.unregisterAll(hook);
+        activeHooks.clear();
     }
 
     private PluginHook getActiveHook(Plugin plugin) {

@@ -21,6 +21,7 @@ import de.myzelyam.supervanish.utils.SchedulerUtil;
 import de.myzelyam.supervanish.utils.VersionUtil;
 import de.myzelyam.supervanish.visibility.ActionBarMgr;
 import de.myzelyam.supervanish.visibility.FileVanishStateMgr;
+import de.myzelyam.supervanish.visibility.PaperServerPingListener;
 import de.myzelyam.supervanish.visibility.ServerListPacketListener;
 import de.myzelyam.supervanish.visibility.VisibilityChanger;
 import de.myzelyam.supervanish.visibility.hiders.PreventionHider;
@@ -91,8 +92,12 @@ public class SuperVanish extends JavaPlugin implements SuperVanishPlugin {
             visibilityChanger = new VisibilityChanger(new PreventionHider(this), this);
             if (versionUtil.isOneDotXOrHigher(8) && useProtocolLib)
                 actionBarMgr = new ActionBarMgr(this);
-            if (useProtocolLib && ServerListPacketListener.isEnabled(this))
-                ServerListPacketListener.register(this);
+            if (useProtocolLib) {
+                if (ServerListPacketListener.isEnabled(this))
+                    ServerListPacketListener.register(this);
+            } else if (SchedulerUtil.isClassPresent("com.destroystokyo.paper.event.server.PaperServerListPingEvent"))
+                // Paper's event doesn't need ProtocolLib
+                getServer().getPluginManager().registerEvents(new PaperServerPingListener(this), this);
             registerEvents();
             pluginHookMgr = new PluginHookMgr(this);
             featureMgr = new FeatureMgr(this);
@@ -111,10 +116,18 @@ public class SuperVanish extends JavaPlugin implements SuperVanishPlugin {
 
     @Override
     public void onDisable() {
+        disable();
+        try {
+            VanishAPI.setPlugin(null);
+        } catch (NoClassDefFoundError | NoSuchMethodError ignored) {
+        }
+    }
+
+    private void disable() {
         try {
             if (featureMgr != null) featureMgr.disableFeatures();
+            if (pluginHookMgr != null) pluginHookMgr.unregisterHooks();
             vanishPlayers.clear();
-            VanishAPI.setPlugin(null);
         } catch (Throwable e) {
             if (e instanceof ThreadDeath || e instanceof VirtualMachineError) throw e;
             if (!(e instanceof NoClassDefFoundError | e instanceof NoSuchMethodError)) {
@@ -130,15 +143,24 @@ public class SuperVanish extends JavaPlugin implements SuperVanishPlugin {
                     getSettings().getBoolean("InvisibilityFeatures.DefaultPickUpItemsOption"));
             boolean vanished = vanishStateMgr.isVanished(player.getUniqueId());
             createVanishPlayer(player, itemPickUps);
-            if (vanished) {
-                for (Player onlinePlayer : Bukkit.getOnlinePlayers())
-                    if (!hasPermissionToSee(onlinePlayer, player))
-                        visibilityChanger.getHider().setHidden(player, onlinePlayer, true);
-            }
+            if (vanished) SchedulerUtil.run(this, player, () -> updateViewers(player));
             if (getSettings().getBoolean("MessageOptions.DisplayActionBar")
                     && vanished && actionBarMgr != null) {
                 actionBarMgr.addActionBar(player);
             }
+        }
+    }
+
+    /**
+     * Hides a vanished player from everyone who isn't allowed to see them and shows them to everyone else
+     */
+    private void updateViewers(Player vanished) {
+        synchronized (visibilityChanger.getHider()) {
+            if (!vanishStateMgr.isVanished(vanished.getUniqueId())) return;
+            for (Player onlinePlayer : Bukkit.getOnlinePlayers())
+                if (onlinePlayer != vanished)
+                    visibilityChanger.getHider().setHidden(vanished, onlinePlayer,
+                            !hasPermissionToSee(onlinePlayer, vanished));
         }
     }
 
@@ -147,7 +169,8 @@ public class SuperVanish extends JavaPlugin implements SuperVanishPlugin {
         HandlerList.unregisterAll(this);
         if (useProtocolLib)
             ProtocolLibrary.getProtocolManager().removePacketListeners(this);
-        onDisable();
+        // the API stays available for other plugins, which might use it on other threads during the reload
+        disable();
         onEnable();
     }
 

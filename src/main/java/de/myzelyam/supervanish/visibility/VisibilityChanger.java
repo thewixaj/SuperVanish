@@ -138,8 +138,9 @@ public class VisibilityChanger {
             // show
             // players who join in another region on Folia must not hide this player again in the meantime
             synchronized (hider) {
+                // don't check the permission to see since it may have been granted while this player was hidden
                 for (Player onlinePlayer : Bukkit.getOnlinePlayers())
-                    if (!plugin.hasPermissionToSee(onlinePlayer, player))
+                    if (onlinePlayer != player)
                         plugin.getVisibilityChanger().getHider().setHidden(player, onlinePlayer, false);
                 // action bars
                 if (plugin.getActionBarMgr() != null && config.getBoolean("MessageOptions.DisplayActionBar")) {

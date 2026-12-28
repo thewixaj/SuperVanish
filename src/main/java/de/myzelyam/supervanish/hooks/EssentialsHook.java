@@ -73,9 +73,7 @@ public class EssentialsHook extends PluginHook {
     public void onJoin(PlayerJoinEvent e) {
         User user = essentials.getUser(e.getPlayer());
         if (user == null) return;
-        if (superVanish.getVanishStateMgr().isVanished(e.getPlayer().getUniqueId()) && !user.isHidden())
-            user.setHidden(true);
-        else user.setHidden(false);
+        user.setHidden(superVanish.getVanishStateMgr().isVanished(e.getPlayer().getUniqueId()));
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)

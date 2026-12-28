@@ -39,6 +39,7 @@ public class LoginListener implements Listener {
             plugin.createVanishPlayer(p, itemPickUps);
             if (vanished && plugin.getSettings().getBoolean("VanishStateFeatures.CheckPermissionOnLogin", false)
                     && !CommandAction.VANISH_SELF.checkPermission(p, plugin)) {
+                plugin.getVanishStateMgr().setVanishedState(p.getUniqueId(), p.getName(), false, null);
                 vanished = false;
             }
             if (!vanished && p.hasPermission("sv.joinvanished")

@@ -90,7 +90,7 @@ public class SchedulerUtil {
         } else plugin.getServer().getScheduler().cancelTasks(plugin);
     }
 
-    private static boolean isClassPresent(String name) {
+    public static boolean isClassPresent(String name) {
         try {
             Class.forName(name);
             return true;

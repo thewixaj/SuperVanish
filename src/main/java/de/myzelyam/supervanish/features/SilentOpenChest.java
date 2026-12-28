@@ -126,7 +126,8 @@ public class SilentOpenChest extends Feature {
         Player p = e.getPlayer();
         if (playerStateInfoMap.containsKey(p)) {
             Location loc = e.getTo() != null ? e.getTo() : e.getFrom();
-            if (playerStateInfoMap.get(p).openLoc.distance(loc) > .5) {
+            Location openLoc = playerStateInfoMap.get(p).openLoc;
+            if (!Objects.equals(openLoc.getWorld(), loc.getWorld()) || openLoc.distance(loc) > .5) {
                 p.closeInventory();
                 restoreState(playerStateInfoMap.get(p), p);
                 playerStateInfoMap.remove(p);

@@ -71,8 +71,8 @@ public class FileVanishStateMgr extends VanishStateMgr {
 
     public UUID getVanishedUUIDFromNameOnFile(String name) {
         for (UUID uuid : vanishedPlayers) {
-            if (plugin.getPlayerData().getString("PlayerData." + uuid + ".information.name")
-                    .equalsIgnoreCase(name)) {
+            if (name.equalsIgnoreCase(
+                    plugin.getPlayerData().getString("PlayerData." + uuid + ".information.name"))) {
                 return uuid;
             }
         }
