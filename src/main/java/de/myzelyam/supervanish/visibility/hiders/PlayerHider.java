@@ -8,9 +8,8 @@
 
 package de.myzelyam.supervanish.visibility.hiders;
 
-import com.google.common.collect.ImmutableSet;
-
 import de.myzelyam.supervanish.SuperVanish;
+import de.myzelyam.supervanish.utils.SchedulerUtil;
 
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -18,7 +17,6 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerQuitEvent;
 
-import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -37,16 +35,16 @@ public abstract class PlayerHider implements Listener {
     public abstract String getName();
 
     public boolean isHidden(Player player, Player viewer) {
-        return !player.getUniqueId().equals(viewer.getUniqueId())
-                && playerHiddenFromPlayersMap.containsKey(player)
-                && playerHiddenFromPlayersMap.get(player).contains(viewer);
+        if (player.getUniqueId().equals(viewer.getUniqueId())) return false;
+        Set<Player> hiddenFromPlayers = playerHiddenFromPlayersMap.get(player);
+        return hiddenFromPlayers != null && hiddenFromPlayers.contains(viewer);
     }
 
     public boolean isHidden(UUID playerUUID, Player viewer) {
         if (playerUUID.equals(viewer.getUniqueId())) return false;
-        for (Player p : playerHiddenFromPlayersMap.keySet()) {
-            if (p.getUniqueId().equals(playerUUID)) {
-                return playerHiddenFromPlayersMap.get(p).contains(viewer);
+        for (Map.Entry<Player, Set<Player>> entry : playerHiddenFromPlayersMap.entrySet()) {
+            if (entry.getKey().getUniqueId().equals(playerUUID)) {
+                return entry.getValue().contains(viewer);
             }
         }
         return false;
@@ -54,9 +52,9 @@ public abstract class PlayerHider implements Listener {
 
     public boolean isHidden(String playerName, Player viewer) {
         if (playerName.equalsIgnoreCase(viewer.getName())) return false;
-        for (Player p : playerHiddenFromPlayersMap.keySet()) {
-            if (p.getName().equalsIgnoreCase(playerName)) {
-                return playerHiddenFromPlayersMap.get(p).contains(viewer);
+        for (Map.Entry<Player, Set<Player>> entry : playerHiddenFromPlayersMap.entrySet()) {
+            if (entry.getKey().getName().equalsIgnoreCase(playerName)) {
+                return entry.getValue().contains(viewer);
             }
         }
         return false;
@@ -66,18 +64,10 @@ public abstract class PlayerHider implements Listener {
      * @return TRUE if the operation changed the state, FALSE if it did not
      */
     public boolean setHidden(Player player, Player viewer, boolean hidden) {
-        if (!playerHiddenFromPlayersMap.containsKey(player))
-            playerHiddenFromPlayersMap.put(player, new HashSet<>());
+        Set<Player> hiddenFromPlayers = playerHiddenFromPlayersMap.computeIfAbsent(player,
+                p -> ConcurrentHashMap.newKeySet());
         if (viewer == player) return false;
-        Set<Player> hiddenFromPlayers = playerHiddenFromPlayersMap.get(player);
-        if (hidden && !hiddenFromPlayers.contains(viewer)) {
-            hiddenFromPlayers.add(viewer);
-            return true;
-        } else if (!hidden && hiddenFromPlayers.contains(viewer)) {
-            hiddenFromPlayers.remove(viewer);
-            return true;
-        }
-        return false;
+        return hidden ? hiddenFromPlayers.add(viewer) : hiddenFromPlayers.remove(viewer);
     }
 
     public Set<Player> getHiddenPlayerKeys() {
@@ -89,13 +79,10 @@ public abstract class PlayerHider implements Listener {
 
             @EventHandler(priority = EventPriority.MONITOR)
             public void onQuit(final PlayerQuitEvent e) {
-                plugin.getServer().getScheduler().runTaskLater(plugin, new Runnable() {
-                    @Override
-                    public void run() {
-                        playerHiddenFromPlayersMap.remove(e.getPlayer());
-                        for (Player p : ImmutableSet.copyOf(playerHiddenFromPlayersMap.keySet())) {
-                            playerHiddenFromPlayersMap.get(p).remove(e.getPlayer());
-                        }
+                SchedulerUtil.runLater(plugin, () -> {
+                    playerHiddenFromPlayersMap.remove(e.getPlayer());
+                    for (Set<Player> hiddenFromPlayers : playerHiddenFromPlayersMap.values()) {
+                        hiddenFromPlayers.remove(e.getPlayer());
                     }
                 }, 1);
             }

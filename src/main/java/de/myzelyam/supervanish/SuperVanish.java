@@ -17,6 +17,7 @@ import de.myzelyam.supervanish.features.FeatureMgr;
 import de.myzelyam.supervanish.hooks.PluginHookMgr;
 import de.myzelyam.supervanish.net.UpdateNotifier;
 import de.myzelyam.supervanish.utils.ExceptionLogger;
+import de.myzelyam.supervanish.utils.SchedulerUtil;
 import de.myzelyam.supervanish.utils.VersionUtil;
 import de.myzelyam.supervanish.visibility.ActionBarMgr;
 import de.myzelyam.supervanish.visibility.FileVanishStateMgr;
@@ -36,9 +37,9 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.java.JavaPlugin;
 
-import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 
 public class SuperVanish extends JavaPlugin implements SuperVanishPlugin {
@@ -53,20 +54,21 @@ public class SuperVanish extends JavaPlugin implements SuperVanishPlugin {
                     "6.2.2", "6.2.3", "6.2.4", "6.2.5", "6.2.6", "6.2.7", "6.2.8", "6.2.9", "6.2.10", "6.2.11",
                     "6.2.12", "6.2.13", "6.2.14", "6.2.15", "6.2.16", "6.2.17", "6.2.18", "6.2.19", "6.2.20", "6.2.21"};
 
-    private boolean useProtocolLib;
-    private ActionBarMgr actionBarMgr;
-    private FileVanishStateMgr vanishStateMgr;
-    private VersionUtil versionUtil;
-    private ConfigMgr configMgr;
-    private FeatureMgr featureMgr;
-    private PlaceholderConverter placeholderConverter;
-    private VanishCommand command;
-    private VisibilityChanger visibilityChanger;
-    private UpdateNotifier updateNotifier;
-    private LoginListener loginListener;
-    private LayeredPermissionChecker layeredPermissionChecker;
-    private PluginHookMgr pluginHookMgr;
-    private Set<VanishPlayer> vanishPlayers = new HashSet<>();
+    // The fields are volatile since a reload replaces them while other regions keep ticking on Folia
+    private volatile boolean useProtocolLib;
+    private volatile ActionBarMgr actionBarMgr;
+    private volatile FileVanishStateMgr vanishStateMgr;
+    private volatile VersionUtil versionUtil;
+    private volatile ConfigMgr configMgr;
+    private volatile FeatureMgr featureMgr;
+    private volatile PlaceholderConverter placeholderConverter;
+    private volatile VanishCommand command;
+    private volatile VisibilityChanger visibilityChanger;
+    private volatile UpdateNotifier updateNotifier;
+    private volatile LoginListener loginListener;
+    private volatile LayeredPermissionChecker layeredPermissionChecker;
+    private volatile PluginHookMgr pluginHookMgr;
+    private final Set<VanishPlayer> vanishPlayers = ConcurrentHashMap.newKeySet();
 
     @Override
     public void onEnable() {
@@ -75,8 +77,10 @@ public class SuperVanish extends JavaPlugin implements SuperVanishPlugin {
             if (!useProtocolLib) log(Level.INFO,
                     "Please install ProtocolLib to be able to use all SuperVanish features: " +
                             "https://www.spigotmc.org/resources/protocollib.1997/");
-            configMgr = new ConfigMgr(this);
+            ConfigMgr configMgr = new ConfigMgr(this);
             configMgr.prepareFiles();
+            this.configMgr = configMgr;
+            configMgr.checkFilesForLeftOvers();
             placeholderConverter = new PlaceholderConverter(this);
             layeredPermissionChecker = new LayeredPermissionChecker(this);
             command = new VanishCommand(this);
@@ -139,7 +143,7 @@ public class SuperVanish extends JavaPlugin implements SuperVanishPlugin {
     }
 
     public void reload() {
-        getServer().getScheduler().cancelTasks(this);
+        SchedulerUtil.cancelTasks(this);
         HandlerList.unregisterAll(this);
         if (useProtocolLib)
             ProtocolLibrary.getProtocolManager().removePacketListeners(this);
@@ -162,7 +166,10 @@ public class SuperVanish extends JavaPlugin implements SuperVanishPlugin {
         PluginManager pluginManager = getServer().getPluginManager();
         pluginManager.registerEvents(new GeneralListener(this), this);
         pluginManager.registerEvents(new PlayerBlockModifyListener(this), this);
-        pluginManager.registerEvents(new WorldChangeListener(this), this);
+        WorldChangeListener worldChangeListener = new WorldChangeListener(this);
+        pluginManager.registerEvents(worldChangeListener, this);
+        if (SchedulerUtil.isFolia())
+            pluginManager.registerEvents(new FoliaWorldChangeListener(this, worldChangeListener), this);
         if (versionUtil.isOneDotXOrHigher(10)) {
             pluginManager.registerEvents(new TabCompleteListener(this), this);
         }

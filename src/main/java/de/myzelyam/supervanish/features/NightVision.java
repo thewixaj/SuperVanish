@@ -11,6 +11,7 @@ package de.myzelyam.supervanish.features;
 import de.myzelyam.api.vanish.PlayerHideEvent;
 import de.myzelyam.api.vanish.PlayerShowEvent;
 import de.myzelyam.supervanish.SuperVanish;
+import de.myzelyam.supervanish.utils.SchedulerUtil;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -22,15 +23,15 @@ import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 
-import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class NightVision extends Feature implements Runnable {
 
     public static final int INFINITE_POTION_EFFECT_LENGTH = 32767;
 
-    private final Map<UUID, PotionEffect> playerPreviousPotionEffectMap = new HashMap<>();
+    private final Map<UUID, PotionEffect> playerPreviousPotionEffectMap = new ConcurrentHashMap<>();
 
     public NightVision(SuperVanish plugin) {
         super(plugin);
@@ -38,7 +39,7 @@ public class NightVision extends Feature implements Runnable {
 
     @Override
     public void onEnable() {
-        plugin.getServer().getScheduler().scheduleSyncRepeatingTask(plugin, this, 20 * 60 * 2, 20 * 60 * 2);
+        SchedulerUtil.runTimer(plugin, this, 20 * 60 * 2, 20 * 60 * 2);
     }
 
     @Override
@@ -111,8 +112,10 @@ public class NightVision extends Feature implements Runnable {
         for (UUID uuid : plugin.getVanishStateMgr().getOnlineVanishedPlayers()) {
             Player p = Bukkit.getPlayer(uuid);
             if (p == null) continue;
-            sendRemovePotionEffect(p);
-            sendAddPotionEffect(p);
+            SchedulerUtil.run(plugin, p, () -> {
+                sendRemovePotionEffect(p);
+                sendAddPotionEffect(p);
+            });
         }
     }
 

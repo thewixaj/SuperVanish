@@ -10,11 +10,13 @@ package de.myzelyam.supervanish.config;
 
 import de.myzelyam.supervanish.SuperVanish;
 
+import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.logging.Level;
 
 public class StorageFile implements PluginFile<FileConfiguration> {
 
@@ -37,7 +39,12 @@ public class StorageFile implements PluginFile<FileConfiguration> {
     private void setup() {
         file = new File(plugin.getDataFolder().getPath() + File.separator
                 + name + ".yml");
-        config = YamlConfiguration.loadConfiguration(file);
+        config = new SynchronizedYamlConfiguration();
+        try {
+            if (file.exists()) config.load(file);
+        } catch (IOException | InvalidConfigurationException e) {
+            plugin.log(Level.SEVERE, "Cannot load " + file, e);
+        }
         save();
     }
 
@@ -52,11 +59,32 @@ public class StorageFile implements PluginFile<FileConfiguration> {
     }
 
     @Override
-    public void save() {
+    public synchronized void save() {
         try {
             config.save(file);
         } catch (IOException e) {
             e.printStackTrace();
+        }
+    }
+
+    /**
+     * Folia's regions access the data from multiple threads at the same time. All other getters use the methods below.
+     */
+    private static class SynchronizedYamlConfiguration extends YamlConfiguration {
+
+        @Override
+        public synchronized Object get(String path, Object def) {
+            return super.get(path, def);
+        }
+
+        @Override
+        public synchronized void set(String path, Object value) {
+            super.set(path, value);
+        }
+
+        @Override
+        public synchronized String saveToString() {
+            return super.saveToString();
         }
     }
 }

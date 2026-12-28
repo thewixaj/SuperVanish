@@ -4,6 +4,7 @@ import com.destroystokyo.paper.event.entity.PlayerNaturallySpawnCreaturesEvent;
 import com.destroystokyo.paper.event.entity.PreSpawnerSpawnEvent;
 import com.destroystokyo.paper.event.entity.SkeletonHorseTrapEvent;
 import de.myzelyam.supervanish.SuperVanish;
+import de.myzelyam.supervanish.utils.SchedulerUtil;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.entity.HumanEntity;
@@ -64,7 +65,8 @@ public class NoMobSpawn extends Feature {
             boolean vanishedPlayerInRange = false;
             for (UUID vanishedUUID : plugin.getVanishStateMgr().getOnlineVanishedPlayers()) {
                 Player p = Bukkit.getPlayer(vanishedUUID);
-                if (p == null) continue;
+                // players in range are always in the same region on Folia
+                if (p == null || !SchedulerUtil.isOwnedByCurrentThread(p)) continue;
                 if (p.getWorld().equals(e.getSpawnerLocation().getWorld()) &&
                         p.getLocation().distanceSquared(e.getSpawnerLocation()) <= 256 &&
                         p.getGameMode() != GameMode.SPECTATOR)
@@ -74,6 +76,7 @@ public class NoMobSpawn extends Feature {
 
             // If so, only cancel if no non-vanished player is in range
             for (Player p : Bukkit.getOnlinePlayers()) {
+                if (!SchedulerUtil.isOwnedByCurrentThread(p)) continue;
                 if (p.getWorld().equals(e.getSpawnerLocation().getWorld()) &&
                         p.getLocation().distanceSquared(e.getSpawnerLocation()) <= 256 &&
                         p.getGameMode() != GameMode.SPECTATOR &&

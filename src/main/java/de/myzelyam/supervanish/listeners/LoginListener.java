@@ -54,10 +54,12 @@ public class LoginListener implements Listener {
             }
 
             // hide others
-            for (Player onlinePlayer : Bukkit.getOnlinePlayers())
-                if (plugin.getVanishStateMgr().isVanished(onlinePlayer.getUniqueId())
-                        && !plugin.hasPermissionToSee(p, onlinePlayer))
-                    plugin.getVisibilityChanger().getHider().setHidden(onlinePlayer, p, true);
+            synchronized (plugin.getVisibilityChanger().getHider()) {
+                for (Player onlinePlayer : Bukkit.getOnlinePlayers())
+                    if (plugin.getVanishStateMgr().isVanished(onlinePlayer.getUniqueId())
+                            && !plugin.hasPermissionToSee(p, onlinePlayer))
+                        plugin.getVisibilityChanger().getHider().setHidden(onlinePlayer, p, true);
+            }
         } catch (Exception er) {
             plugin.logException(er);
         }

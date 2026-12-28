@@ -13,6 +13,7 @@ import de.myzelyam.api.vanish.PlayerShowEvent;
 import de.myzelyam.api.vanish.PostPlayerHideEvent;
 import de.myzelyam.api.vanish.PostPlayerShowEvent;
 import de.myzelyam.supervanish.SuperVanish;
+import de.myzelyam.supervanish.utils.SchedulerUtil;
 import de.myzelyam.supervanish.utils.Validation;
 import de.myzelyam.supervanish.visibility.hiders.PlayerHider;
 import org.bukkit.Bukkit;
@@ -55,6 +56,11 @@ public class VisibilityChanger {
     public void hidePlayer(final Player player, final String hiderName, boolean silent) {
         try {
             Validation.checkNotNull("player cannot be null", player);
+            if (!SchedulerUtil.isOwnedByCurrentThread(player)) {
+                final boolean finalSilent = silent;
+                SchedulerUtil.runLater(plugin, player, () -> hidePlayer(player, hiderName, finalSilent), 1);
+                return;
+            }
             if (plugin.getVanishStateMgr().isVanished(player.getUniqueId())) {
                 plugin.log(Level.WARNING, "Failed to hide " + player.getName()
                         + " since that player is already invisible.");
@@ -71,9 +77,11 @@ public class VisibilityChanger {
             // metadata
             player.setMetadata("vanished", new FixedMetadataValue(plugin, true));
             // hide
-            for (Player onlinePlayer : Bukkit.getOnlinePlayers())
-                if (!plugin.hasPermissionToSee(onlinePlayer, player))
-                    plugin.getVisibilityChanger().getHider().setHidden(player, onlinePlayer, true);
+            synchronized (hider) {
+                for (Player onlinePlayer : Bukkit.getOnlinePlayers())
+                    if (!plugin.hasPermissionToSee(onlinePlayer, player))
+                        plugin.getVisibilityChanger().getHider().setHidden(player, onlinePlayer, true);
+            }
             // fly check
             if (config.getBoolean("InvisibilityFeatures.Fly.Enable")) {
                 player.setAllowFlight(true);
@@ -93,6 +101,7 @@ public class VisibilityChanger {
             if (config.getBoolean("InvisibilityFeatures.DisableMobTarget")) {
                 player.getWorld().getEntities().stream()
                         .filter(ent -> ent instanceof Creature)
+                        .filter(SchedulerUtil::isOwnedByCurrentThread)
                         .map(ent -> (Creature) ent)
                         .filter(mob -> mob.getTarget() != null)
                         .filter(mob -> player.getUniqueId().equals(mob.getTarget().getUniqueId()))
@@ -109,6 +118,11 @@ public class VisibilityChanger {
     public void showPlayer(final Player player, final String showerName, boolean silent) {
         try {
             Validation.checkNotNull("player cannot be null", player);
+            if (!SchedulerUtil.isOwnedByCurrentThread(player)) {
+                final boolean finalSilent = silent;
+                SchedulerUtil.runLater(plugin, player, () -> showPlayer(player, showerName, finalSilent), 1);
+                return;
+            }
             if (!plugin.getVanishStateMgr().isVanished(player.getUniqueId())) {
                 plugin.log(Level.WARNING,
                         "Failed to show " + player.getName() + " since that player is already visible.");
@@ -122,18 +136,21 @@ public class VisibilityChanger {
             // metadata
             player.removeMetadata("vanished", plugin);
             // show
-            for (Player onlinePlayer : Bukkit.getOnlinePlayers())
-                if (!plugin.hasPermissionToSee(onlinePlayer, player))
-                    plugin.getVisibilityChanger().getHider().setHidden(player, onlinePlayer, false);
-            // action bars
-            if (plugin.getActionBarMgr() != null && config.getBoolean("MessageOptions.DisplayActionBar")) {
-                plugin.getActionBarMgr().removeActionBar(player);
+            // players who join in another region on Folia must not hide this player again in the meantime
+            synchronized (hider) {
+                for (Player onlinePlayer : Bukkit.getOnlinePlayers())
+                    if (!plugin.hasPermissionToSee(onlinePlayer, player))
+                        plugin.getVisibilityChanger().getHider().setHidden(player, onlinePlayer, false);
+                // action bars
+                if (plugin.getActionBarMgr() != null && config.getBoolean("MessageOptions.DisplayActionBar")) {
+                    plugin.getActionBarMgr().removeActionBar(player);
+                }
+                // sleep state
+                player.setSleepingIgnored(false);
+                // state
+                plugin.getVanishStateMgr().setVanishedState(player.getUniqueId(),
+                        player.getName(), false, showerName);
             }
-            // sleep state
-            player.setSleepingIgnored(false);
-            // state
-            plugin.getVanishStateMgr().setVanishedState(player.getUniqueId(),
-                    player.getName(), false, showerName);
             // chat message
             if (showerName == null)
                 plugin.sendMessage(player, "OnReappear", player);

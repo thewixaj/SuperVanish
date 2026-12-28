@@ -10,6 +10,7 @@ package de.myzelyam.supervanish.features;
 
 import de.myzelyam.supervanish.SuperVanish;
 import de.myzelyam.supervanish.utils.Requirement;
+import de.myzelyam.supervanish.utils.SchedulerUtil;
 
 import org.bukkit.Bukkit;
 import org.bukkit.event.HandlerList;
@@ -19,18 +20,19 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class FeatureMgr {
 
     private static final Requirement<FeatureInfo> protocolLibInstalled = featureInfo -> Bukkit.getPluginManager().isPluginEnabled("ProtocolLib"),
             oneDotEightOrHigher = featureInfo -> featureInfo.getPlugin().getVersionUtil().isOneDotXOrHigher(8),
             oneDotSeventeenOrHigher = featureInfo -> featureInfo.getPlugin().getVersionUtil().isOneDotXOrHigher(17),
-            supportedServer = featureInfo -> Bukkit.getServer().getName().equals("Paper") || Bukkit.getServer().getName().equals("Purpur");
+            supportedServer = featureInfo -> Bukkit.getServer().getName().equals("Paper") || Bukkit.getServer().getName().equals("Purpur")
+                    || SchedulerUtil.isFolia();
     private final Map<String, FeatureInfo> registeredFeatures = new HashMap<>();
-    private final Set<Feature> activeFeatures = new HashSet<>();
+    private final Set<Feature> activeFeatures = ConcurrentHashMap.newKeySet();
     private final SuperVanish plugin;
 
     public FeatureMgr(SuperVanish plugin) {
@@ -42,6 +44,7 @@ public class FeatureMgr {
         registeredFeatures.put("VanishIndication", new FeatureInfo(VanishIndication.class, plugin,
                 Arrays.asList(protocolLibInstalled, oneDotEightOrHigher)));
         registeredFeatures.put("Broadcast", new FeatureInfo(Broadcast.class, plugin));
+        registeredFeatures.put("NoPush", new FeatureInfo(NoPush.class, plugin));
         registeredFeatures.put("NoSculkSensorDetection", new FeatureInfo(NoSculkSensorDetection.class, plugin,
                 Collections.singletonList(oneDotSeventeenOrHigher)));
         registeredFeatures.put("NoTurtleEggBreaking", new FeatureInfo(NoTurtleEggBreaking.class, plugin,

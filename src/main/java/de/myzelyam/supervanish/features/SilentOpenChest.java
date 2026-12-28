@@ -12,6 +12,7 @@ import com.comphenix.protocol.ProtocolLibrary;
 import de.myzelyam.api.vanish.PlayerShowEvent;
 import de.myzelyam.supervanish.SuperVanish;
 import de.myzelyam.supervanish.hooks.OpenInvHook;
+import de.myzelyam.supervanish.utils.SchedulerUtil;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -26,16 +27,16 @@ import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.player.*;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryView;
-import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.util.Vector;
 
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 import static org.bukkit.Material.*;
 
 public class SilentOpenChest extends Feature {
 
-    private final Map<Player, StateInfo> playerStateInfoMap = new HashMap<>();
+    private final Map<Player, StateInfo> playerStateInfoMap = new ConcurrentHashMap<>();
 
     private final Collection<Material> additionalChestMaterials;
 
@@ -76,7 +77,7 @@ public class SilentOpenChest extends Feature {
         for (Player p : playerStateInfoMap.keySet()) {
             StateInfo stateInfo = playerStateInfoMap.remove(p);
             if (stateInfo == null) continue;
-            restoreState(stateInfo, p);
+            SchedulerUtil.run(plugin, p, () -> restoreState(stateInfo, p));
         }
     }
 
@@ -97,7 +98,7 @@ public class SilentOpenChest extends Feature {
         Player p = e.getPlayer();
         StateInfo stateInfo = playerStateInfoMap.remove(p);
         if (stateInfo == null) return;
-        restoreState(stateInfo, p);
+        restoreState(stateInfo, p, true);
         playerStateInfoMap.remove(p);
     }
 
@@ -177,27 +178,29 @@ public class SilentOpenChest extends Feature {
             return;
         final Player p = (Player) e.getPlayer();
         if (!playerStateInfoMap.containsKey(p)) return;
-        new BukkitRunnable() {
-            @Override
-            public void run() {
-                StateInfo stateInfo = playerStateInfoMap.get(p);
-                if (stateInfo == null) return;
-                restoreState(stateInfo, p);
-                playerStateInfoMap.remove(p);
-            }
-        }.runTaskLater(plugin, 1);
+        SchedulerUtil.runLater(plugin, p, () -> {
+            StateInfo stateInfo = playerStateInfoMap.get(p);
+            if (stateInfo == null) return;
+            restoreState(stateInfo, p);
+            playerStateInfoMap.remove(p);
+        }, 1);
     }
 
     private void restoreState(StateInfo stateInfo, Player p) {
+        restoreState(stateInfo, p, !plugin.isEnabled());
+    }
+
+    private void restoreState(StateInfo stateInfo, Player p, boolean leaving) {
         p.setGameMode(stateInfo.gameMode);
-        p.teleport(p.getLocation().add(0, 0.2, 0));
-        new BukkitRunnable() {
-            @Override
-            public void run() {
-                p.setAllowFlight(stateInfo.canFly);
-                p.setFlying(stateInfo.isFlying);
-            }
-        }.runTaskLater(plugin, 1);
+        // Folia: teleports may finish after the player has left and tasks for leaving players are dropped
+        if (leaving && SchedulerUtil.isFolia()) return;
+        Location loc = p.getLocation().add(0, 0.2, 0);
+        if (SchedulerUtil.isFolia()) p.teleportAsync(loc);
+        else p.teleport(loc);
+        SchedulerUtil.runLater(plugin, p, () -> {
+            p.setAllowFlight(stateInfo.canFly);
+            p.setFlying(stateInfo.isFlying);
+        }, 1);
     }
 
     @Override

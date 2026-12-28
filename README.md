@@ -1,7 +1,7 @@
 # SuperVanish
 Website: https://www.spigotmc.org/resources/supervanish-be-invisible.1331/
 
-Bukkit-Plugin for Spigot/CraftBukkit (modded Minecraft server)
+Bukkit-Plugin for Spigot/CraftBukkit (modded Minecraft server), also supports Paper, Folia and Canvas
 
 Allows server admins to be completely invisible and undetectable for other players, which helps them with their administrative work.
 

@@ -9,21 +9,20 @@
 package de.myzelyam.supervanish.net;
 
 import de.myzelyam.supervanish.SuperVanish;
+import de.myzelyam.supervanish.utils.SchedulerUtil;
 
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
-import org.bukkit.scheduler.BukkitRunnable;
-import org.bukkit.scheduler.BukkitTask;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.net.URL;
-import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 
 import javax.net.ssl.HttpsURLConnection;
@@ -34,26 +33,22 @@ public class UpdateNotifier {
     private static final long CHECK_INTERVAL = 20 * 60 * 20;
 
     private final SuperVanish plugin;
-    private final BukkitTask checkTask;
     private final String currentVersion;
-    private final Set<UUID> notifiedPlayers = new HashSet<>();
+    private final Set<UUID> notifiedPlayers = ConcurrentHashMap.newKeySet();
     private volatile String latestVersion;
     private boolean notifiedConsole = false;
 
     public UpdateNotifier(final SuperVanish plugin) {
         this.plugin = plugin;
         currentVersion = plugin.getDescription().getVersion();
-        checkTask = start();
+        start();
         Bukkit.getPluginManager().registerEvents(new Listener() {
             @EventHandler
             public void onJoin(final PlayerJoinEvent e) {
-                new BukkitRunnable() {
-                    @Override
-                    public void run() {
-                        if (!isUpToDate())
-                            notifyPlayer(e.getPlayer());
-                    }
-                }.runTaskLater(plugin, 2);
+                SchedulerUtil.runLater(plugin, e.getPlayer(), () -> {
+                    if (!isUpToDate())
+                        notifyPlayer(e.getPlayer());
+                }, 2);
             }
         }, plugin);
     }
@@ -70,8 +65,7 @@ public class UpdateNotifier {
 
     private void notifyPlayer(Player p) {
         if (p.hasPermission("sv.notify") && latestVersion != null) {
-            if (notifiedPlayers.contains(p.getUniqueId())) return;
-            notifiedPlayers.add(p.getUniqueId());
+            if (!notifiedPlayers.add(p.getUniqueId())) return;
             plugin.sendMessage(p,
                     plugin.getMessage("PluginOutdated").replace("%new%", latestVersion)
                             .replace("%current%", currentVersion), p);
@@ -80,7 +74,7 @@ public class UpdateNotifier {
 
     private void notifyAdmins() {
         for (Player p : plugin.getServer().getOnlinePlayers()) {
-            notifyPlayer(p);
+            SchedulerUtil.run(plugin, p, () -> notifyPlayer(p));
         }
     }
 
@@ -92,28 +86,21 @@ public class UpdateNotifier {
         }
     }
 
-    private BukkitTask start() {
-        if (checkTask != null) throw new IllegalStateException("Task is already running");
-        return new BukkitRunnable() {
-            @Override
-            public void run() {
-                String latestVersion = fetchLatestVersion();
-                UpdateNotifier.this.latestVersion = latestVersion.equals("Error")
-                        ? UpdateNotifier.this.latestVersion == null
-                        ? currentVersion
-                        : UpdateNotifier.this.latestVersion
-                        : latestVersion;
-                if (!isUpToDate())
-                    new BukkitRunnable() {
-                        @Override
-                        public void run() {
-                            notifyConsole();
-                            if (plugin.getSettings().getBoolean(
-                                    "MiscellaneousOptions.UpdateChecker.NotifyAdmins")) notifyAdmins();
-                        }
-                    }.runTask(plugin);
-            }
-        }.runTaskTimerAsynchronously(plugin, 0, CHECK_INTERVAL);
+    private void start() {
+        SchedulerUtil.runTimerAsync(plugin, () -> {
+            String latestVersion = fetchLatestVersion();
+            UpdateNotifier.this.latestVersion = latestVersion.equals("Error")
+                    ? UpdateNotifier.this.latestVersion == null
+                    ? currentVersion
+                    : UpdateNotifier.this.latestVersion
+                    : latestVersion;
+            if (!isUpToDate())
+                SchedulerUtil.runLater(plugin, () -> {
+                    notifyConsole();
+                    if (plugin.getSettings().getBoolean(
+                            "MiscellaneousOptions.UpdateChecker.NotifyAdmins")) notifyAdmins();
+                }, 1);
+        }, 0, CHECK_INTERVAL);
     }
 
     private String fetchLatestVersion() {

@@ -10,6 +10,7 @@ package de.myzelyam.supervanish.listeners;
 
 import de.myzelyam.supervanish.SuperVanish;
 import de.myzelyam.supervanish.features.Broadcast;
+import de.myzelyam.supervanish.utils.SchedulerUtil;
 
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -18,7 +19,6 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.metadata.FixedMetadataValue;
 import org.bukkit.plugin.EventExecutor;
-import org.bukkit.scheduler.BukkitRunnable;
 
 public class JoinListener implements EventExecutor, Listener {
 
@@ -35,10 +35,12 @@ public class JoinListener implements EventExecutor, Listener {
                 PlayerJoinEvent e = (PlayerJoinEvent) event;
                 final Player p = e.getPlayer();
                 // hide others
-                for (Player onlinePlayer : Bukkit.getOnlinePlayers())
-                    if (plugin.getVanishStateMgr().isVanished(onlinePlayer.getUniqueId())
-                            && !plugin.hasPermissionToSee(p, onlinePlayer))
-                        plugin.getVisibilityChanger().getHider().setHidden(onlinePlayer, p, true);
+                synchronized (plugin.getVisibilityChanger().getHider()) {
+                    for (Player onlinePlayer : Bukkit.getOnlinePlayers())
+                        if (plugin.getVanishStateMgr().isVanished(onlinePlayer.getUniqueId())
+                                && !plugin.hasPermissionToSee(p, onlinePlayer))
+                            plugin.getVisibilityChanger().getHider().setHidden(onlinePlayer, p, true);
+                }
                 // vanished:
                 if (plugin.getVanishStateMgr().isVanished(p.getUniqueId())) {
                     // hide self
@@ -82,12 +84,8 @@ public class JoinListener implements EventExecutor, Listener {
                             plugin.getPlayerData().getBoolean("PlayerData." + p.getUniqueId() + ".dismissed."
                                     + currentVersion.replace(".", "_"), false);
                     if (!isDismissed)
-                        new BukkitRunnable() {
-                            @Override
-                            public void run() {
-                                plugin.sendMessage(p, "RecreationRequiredMsg", p);
-                            }
-                        }.runTaskLater(plugin, 1);
+                        SchedulerUtil.runLater(plugin, p,
+                                () -> plugin.sendMessage(p, "RecreationRequiredMsg", p), 1);
                 }
             }
         } catch (Exception er) {

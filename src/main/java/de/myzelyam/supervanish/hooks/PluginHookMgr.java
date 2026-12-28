@@ -18,9 +18,9 @@ import org.bukkit.event.server.PluginEnableEvent;
 import org.bukkit.plugin.Plugin;
 
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 
 public class PluginHookMgr implements Listener {
@@ -36,7 +36,7 @@ public class PluginHookMgr implements Listener {
         put("OpenInv", OpenInvHook.class);
     }};
     private final SuperVanish plugin;
-    private Set<PluginHook> activeHooks = new HashSet<>();
+    private final Set<PluginHook> activeHooks = ConcurrentHashMap.newKeySet();
 
     public PluginHookMgr(SuperVanish plugin) {
         this.plugin = plugin;

@@ -23,8 +23,8 @@ public class ConfigMgr {
 
     private final SuperVanish plugin;
     private final FileMgr fileMgr;
-    private boolean settingsUpdateRequired, messagesUpdateRequired;
-    private FileConfiguration settings, messages, playerData;
+    private volatile boolean settingsUpdateRequired, messagesUpdateRequired;
+    private volatile FileConfiguration settings, messages, playerData;
     private ConfigurableFile messagesFile, settingsFile;
     private StorageFile playerDataFile;
 
@@ -47,8 +47,6 @@ public class ConfigMgr {
         playerData.options().copyDefaults(true);
         playerData.options().header("SuperVanish v" + plugin.getDescription().getVersion() + " - Data file");
         playerDataFile.save();
-
-        checkFilesForLeftOvers();
     }
 
     public void checkFilesForLeftOvers() {

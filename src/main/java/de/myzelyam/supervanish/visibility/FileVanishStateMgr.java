@@ -19,20 +19,24 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 
 public class FileVanishStateMgr extends VanishStateMgr {
 
     private final SuperVanish plugin;
+    // Cached since this is checked in a lot of events, which are called from multiple threads on Folia
+    private final Set<UUID> vanishedPlayers = ConcurrentHashMap.newKeySet();
 
     public FileVanishStateMgr(SuperVanish plugin) {
         super(plugin);
         this.plugin = plugin;
+        vanishedPlayers.addAll(getVanishedPlayersOnFile());
     }
 
     @Override
     public boolean isVanished(final UUID uuid) {
-        return getVanishedPlayersOnFile().contains(uuid);
+        return vanishedPlayers.contains(uuid);
     }
 
     @Override
@@ -40,20 +44,19 @@ public class FileVanishStateMgr extends VanishStateMgr {
         PlayerVanishStateChangeEvent event = new PlayerVanishStateChangeEvent(uuid, name, hide, causeName);
         Bukkit.getPluginManager().callEvent(event);
         if (event.isCancelled()) return;
-        List<String> vanishedPlayerUUIDStrings = plugin.getPlayerData().getStringList("InvisiblePlayers");
-        if (hide)
-            vanishedPlayerUUIDStrings.add(uuid.toString());
-        else
-            vanishedPlayerUUIDStrings.remove(uuid.toString());
-        plugin.getPlayerData().set("InvisiblePlayers", vanishedPlayerUUIDStrings);
-        if (hide)
-            plugin.getPlayerData().set("PlayerData." + uuid + ".information.name", name);
-        plugin.getConfigMgr().getPlayerDataFile().save();
+        synchronized (vanishedPlayers) {
+            if (hide) {
+                plugin.getPlayerData().set("PlayerData." + uuid + ".information.name", name);
+                vanishedPlayers.add(uuid);
+            } else
+                vanishedPlayers.remove(uuid);
+            setVanishedPlayersOnFile(vanishedPlayers);
+        }
     }
 
     @Override
     public Set<UUID> getVanishedPlayers() {
-        return getVanishedPlayersOnFile();
+        return new HashSet<>(vanishedPlayers);
     }
 
     @Override
@@ -67,7 +70,7 @@ public class FileVanishStateMgr extends VanishStateMgr {
     }
 
     public UUID getVanishedUUIDFromNameOnFile(String name) {
-        for (UUID uuid : getVanishedPlayersOnFile()) {
+        for (UUID uuid : vanishedPlayers) {
             if (plugin.getPlayerData().getString("PlayerData." + uuid + ".information.name")
                     .equalsIgnoreCase(name)) {
                 return uuid;
